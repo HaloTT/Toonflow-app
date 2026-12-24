@@ -11,7 +11,6 @@ import { lockWorkspaceFiles, resolveWorkspacePath, writeWorkspaceFile } from "@/
 import { beginGeneration, getProviderPrice } from "@/utils/media/billing";
 import { detectMimeType, readPriceReference } from "@/utils/media/priceReference";
 import { modelGateway } from "@/utils/multiTenant/gateway";
-import { token01Frame, token01Verifier } from "@/utils/media/token01";
 
 const maxMediaSize = 100 * 1024 * 1024;
 export type MediaGenerationCheckpoint = {
@@ -276,11 +275,6 @@ async function executeMedia(
   signal?.throwIfAborted();
   if (!request.prompt.trim()) invalid("请输入生成提示词");
   const modelRouteCipher = task?.modelRouteCipher;
-  const execution = mediaType === "video" && modelRouteCipher
-    ? await modelGateway.resolve("video", request.providerId, request.modelId, modelRouteCipher, request) : undefined;
-  const frame = mediaType === "video" ? token01Frame(execution?.route.providerId ?? request.providerId,
-    execution?.upstream.upstreamModelId ?? request.modelId, request, task?.resume) : undefined;
-  const verify = frame ? await token01Verifier(frame, signal) : undefined;
   const directory = await realpath(cwd);
   const outputDirectory = request.outputDirectory ?? "assets/generated";
   await resolveWorkspacePath(directory, outputDirectory, true);
@@ -295,7 +289,6 @@ async function executeMedia(
       if (!info.isFile() || info.size > maxMediaSize) invalid("任务结果文件已被修改，不能覆盖");
       const bytes = await readFile(path, { signal });
       if (createHash("sha256").update(bytes).digest("hex") !== file.hash) invalid("任务结果文件已被修改，不能覆盖");
-      await verify?.(bytes);
       saved.set(file.index, { path: file.path, mimeType: file.mimeType, mediaType });
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
   }
@@ -357,7 +350,6 @@ async function executeMedia(
       }
       const { bytes, mimeType } = content;
       signal?.throwIfAborted();
-      await verify?.(bytes);
       const output = await resolveWorkspacePath(directory, outputDirectory, true);
       const file = join(outputDirectory, `${mediaType}${task ? `${task.taskId.replaceAll("-", "")}${index}` : crypto.randomUUID()}.${mediaExtensions[mimeType]}`);
       const { path } = await resolveWorkspacePath(directory, file, true);

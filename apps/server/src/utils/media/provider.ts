@@ -14,7 +14,6 @@ import { isEnabled } from "@/utils/multiTenant/mode";
 import { accountProviderSchema, getAccountProvider, getAccountToken, providerSchema } from "@/utils/ai/provider";
 import type { ProviderSources } from "@/utils/channel/types";
 import { convertAudio } from "@/utils/media/audioProcessor";
-import { token01Frame, token01Submission } from "@/utils/media/token01";
 import { createWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { lockWorkspaceFiles, writeWorkspaceFile } from "@/utils/workspace/files";
 
@@ -705,7 +704,6 @@ export async function loadMediaProviderSource(source: string, config: Record<str
   ] as const) {
     if (!generate) continue;
     Object.assign(provider, { [name]: async (request: ImageRequest | VideoRequest | AudioRequest | ProviderTaskData) => {
-      const frame = name === "generateVideo" ? token01Frame(id, (request as VideoRequest).model, request as VideoRequest) : undefined;
       let failure: { status?: number; message: string; taskFailed?: boolean } | undefined;
       let pendingRequests = 0;
       let overlappingRequests = false;
@@ -715,7 +713,7 @@ export async function loadMediaProviderSource(source: string, config: Record<str
         const requestId = ++requestCount;
         failure = undefined;
         try {
-          const response = await provider.tool.fetch(input, frame ? token01Submission(frame, input, init) : init);
+          const response = await provider.tool.fetch(input, init);
           if (!response.ok) failure = { status: response.status, message: await responseErrorMessage(response, provider.config) };
           else {
             const readJson = response.json;
